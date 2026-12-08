@@ -48,6 +48,44 @@ They may be set by end users to point at libuv components.
 #]=======================================================================]
 
 #-----------------------------------------------------------------------------
+# Prefer libuv's own CMake package when it is installed. Its targets carry the
+# system libraries libuv needs (on Windows these change between releases -
+# libuv 1.53 added synchronization) and per-configuration library paths.
+
+find_package(libuv CONFIG QUIET HINTS ${LibUV_DIR} ${LIBUV_DIR})
+if(libuv_FOUND)
+  if(BUILD_SHARED_LIBS AND TARGET libuv::uv)
+    set(_LibUV_TARGET libuv::uv)
+  elseif(TARGET libuv::uv_a)
+    set(_LibUV_TARGET libuv::uv_a)
+  elseif(TARGET libuv::uv)
+    set(_LibUV_TARGET libuv::uv)
+  endif()
+endif()
+
+if(_LibUV_TARGET)
+  get_target_property(LibUV_INCLUDE_DIRS ${_LibUV_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+  set(LibUV_LIBRARIES ${_LibUV_TARGET})
+  set(LibUV_VERSION "${libuv_VERSION}")
+
+  include(FindPackageHandleStandardArgs)
+  find_package_handle_standard_args(LibUV
+    REQUIRED_VARS LibUV_LIBRARIES
+    VERSION_VAR LibUV_VERSION)
+  set(LIBUV_FOUND ${LibUV_FOUND})
+
+  if(LibUV_FOUND AND NOT TARGET LibUV::LibUV)
+    add_library(LibUV::LibUV INTERFACE IMPORTED)
+    set_target_properties(LibUV::LibUV PROPERTIES
+      INTERFACE_LINK_LIBRARIES ${_LibUV_TARGET})
+  endif()
+  unset(_LibUV_TARGET)
+  return()
+endif()
+
+#-----------------------------------------------------------------------------
+# Otherwise find the library and headers directly.
+#
 # Modified by S. Ghannadzadeh to:
 # - prefer static version of libuv if building static libraries
 # - use LIBUV_DIR as well as LibUV_DIR for hints
@@ -76,7 +114,9 @@ if(WIN32)
     ws2_32
     dbghelp
     ole32
-    uuid)
+    uuid
+    shell32
+    synchronization)
 endif()
 
 #-----------------------------------------------------------------------------
